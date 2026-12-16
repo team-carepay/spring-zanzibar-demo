@@ -167,7 +167,7 @@ class BookController {
 
     //region REST
     @GetMapping
-    @PreAuthorize("hasAnyAuthority('admin','author','member') or hasPermission(#bookId, 'book', 'view')")
+    @PreAuthorize("hasAnyAuthority('admin','author','member')")
     public Page<Book> listBooks(Pageable pageable) {
         return bookRepository.findAll(pageable)
                 .map(bookMapper::toResponse);
