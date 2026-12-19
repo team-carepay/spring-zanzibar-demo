@@ -1,4 +1,21 @@
+spring:
+  docker:
+    compose:
+      enabled: true
+      skip:
+        in-tests: false
 
 logging:
   level:
-    ROOT: info
+    org.hibernate.SQL: debug
+    org.springframework.security: trace
+
+# One context for all integration tests (BaseIntegrationTests), so test configuration lives here. Master key version 1
+# exists for EncryptionMaintenanceIntegrationTest, as the "old" version: 0 stays current, so that committed rows remain
+# readable by bootRun (which only has version 0).
+encryption:
+  master-keys:
+    1: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+  current-master-key-version: 0
+  maintenance:
+    batch-size: 2 # small batches: the job has to loop over several of them

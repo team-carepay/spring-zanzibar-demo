@@ -3,6 +3,8 @@ package com.carepay.demo.library;
 import java.util.List;
 import java.util.Optional;
 
+import com.carepay.demo.common.persistence.ModifiableEntity;
+import com.carepay.demo.common.persistence.ModifiableEntityMapperConfig;
 import com.carepay.demo.exception.NotFoundException;
 import com.carepay.demo.security.ZanzibarClient;
 import jakarta.persistence.Column;
@@ -14,7 +16,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
+import lombok.experimental.SuperBuilder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
@@ -50,17 +52,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Entity
 @Getter
-@Builder
+@SuperBuilder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
-public class AuthorEntity extends AbstractAggregateRoot<AuthorEntity> {
+public class AuthorEntity extends ModifiableEntity {
     public static final String NAMESPACE = "author";
     public static final String RELATION_USER = "user";
-
-    @Id
-    @Setter(value = AccessLevel.PRIVATE)
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    Long id;
 
     @Column(unique = true)
     String user;
@@ -75,13 +72,14 @@ public class AuthorEntity extends AbstractAggregateRoot<AuthorEntity> {
     List<BookEntity> books;
 
     //region methods
-    void addBook(final BookEntity book) {
+    public void addBook(final BookEntity book) {
         book.setAuthor(this);
         books.add(book);
     }
 
-    @PrePersist
-    void onAuthorCreated() {
+    @Override
+    public void onCreate() {
+        super.onCreate();
         registerEvent(new AuthorCreatedEvent(this));
     }
     //endregion
@@ -221,7 +219,7 @@ record Author(Long id, String firstName, String lastName, String user, String bi
 
 
 
-@Mapper(componentModel = MappingConstants.ComponentModel.SPRING, unmappedTargetPolicy = ReportingPolicy.ERROR)
+@Mapper(componentModel = MappingConstants.ComponentModel.SPRING, config = ModifiableEntityMapperConfig.class, unmappedTargetPolicy = ReportingPolicy.ERROR)
 abstract class AuthorMapper {
     @Autowired
     private AuthorRepository authorRepository;

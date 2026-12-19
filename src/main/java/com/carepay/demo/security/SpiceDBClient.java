@@ -5,12 +5,22 @@ import java.util.Iterator;
 import java.util.Optional;
 import java.util.Set;
 
-import com.authzed.api.v1.Core;
-import com.authzed.api.v1.PermissionService;
+import com.authzed.api.v1.CheckPermissionRequest;
+import com.authzed.api.v1.CheckPermissionResponse;
+import com.authzed.api.v1.Consistency;
+import com.authzed.api.v1.LookupResourcesRequest;
+import com.authzed.api.v1.LookupResourcesResponse;
+import com.authzed.api.v1.ObjectReference;
+import com.authzed.api.v1.Relationship;
+import com.authzed.api.v1.RelationshipUpdate;
+import com.authzed.api.v1.SubjectReference;
+import com.authzed.api.v1.WriteRelationshipsRequest;
+import com.authzed.api.v1.WriteRelationshipsResponse;
 import com.authzed.api.v1.PermissionsServiceGrpc;
 import com.authzed.grpcutil.BearerToken;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -22,8 +32,9 @@ public class SpiceDBClient implements ZanzibarClient {
 
     private final String userSubjectType;
 
-    public SpiceDBClient(final SpiceDBProperties spiceDBProperties) {
-        final ManagedChannelBuilder<?> managedChannelBuilder = ManagedChannelBuilder.forTarget(spiceDBProperties.host());
+    public SpiceDBClient(final SpiceDBProperties spiceDBProperties, final ObjectProvider<SpiceDBConnectionDetails> connectionDetails) {
+        final String target = connectionDetails.getIfAvailable(() -> spiceDBProperties::host).getTarget();
+        final ManagedChannelBuilder<?> managedChannelBuilder = ManagedChannelBuilder.forTarget(target);
         if (spiceDBProperties.useSsl()) {
             managedChannelBuilder.useTransportSecurity();
         } else {
@@ -36,22 +47,22 @@ public class SpiceDBClient implements ZanzibarClient {
     }
 
     public String addRelation(final String resourceType, final Object resourceId, final String relation, final String subjectType, final Object subjectId) {
-        PermissionService.WriteRelationshipsRequest writeRelationshipsRequest = PermissionService.WriteRelationshipsRequest.newBuilder()
+        WriteRelationshipsRequest writeRelationshipsRequest = WriteRelationshipsRequest.newBuilder()
                 .addUpdates(
-                        Core.RelationshipUpdate.newBuilder()
-                                .setOperation(Core.RelationshipUpdate.Operation.OPERATION_CREATE)
+                        RelationshipUpdate.newBuilder()
+                                .setOperation(RelationshipUpdate.Operation.OPERATION_CREATE)
                                 .setRelationship(
-                                        Core.Relationship.newBuilder()
+                                        Relationship.newBuilder()
                                                 .setResource(
-                                                        Core.ObjectReference.newBuilder()
+                                                        ObjectReference.newBuilder()
                                                                 .setObjectType(resourceType)
                                                                 .setObjectId(resourceId.toString())
                                                                 .build())
                                                 .setRelation(relation)
                                                 .setSubject(
-                                                        Core.SubjectReference.newBuilder()
+                                                        SubjectReference.newBuilder()
                                                                 .setObject(
-                                                                        Core.ObjectReference.newBuilder()
+                                                                        ObjectReference.newBuilder()
                                                                                 .setObjectType(subjectType)
                                                                                 .setObjectId(subjectId.toString())
                                                                                 .build())
@@ -59,20 +70,20 @@ public class SpiceDBClient implements ZanzibarClient {
                                                 .build())
                                 .build())
                         .build();
-        PermissionService.WriteRelationshipsResponse writeRelationshipsResponse = permissionsService.writeRelationships(writeRelationshipsRequest);
+        WriteRelationshipsResponse writeRelationshipsResponse = permissionsService.writeRelationships(writeRelationshipsRequest);
         return writeRelationshipsResponse.getWrittenAt().getToken();
     }
 
     public boolean checkPermission(String resourceType, Object resourceId, String permission, String subjectType, Object subjectId) {
-        final PermissionService.CheckPermissionRequest request = PermissionService.CheckPermissionRequest.newBuilder()
-                .setConsistency(PermissionService.Consistency.newBuilder().setMinimizeLatency(true).build())
-                .setResource(Core.ObjectReference.newBuilder().setObjectType(resourceType).setObjectId(resourceId.toString()).build())
-                .setSubject(Core.SubjectReference.newBuilder().setObject(Core.ObjectReference.newBuilder().setObjectType(subjectType).setObjectId(subjectId.toString()).build()).build())
+        final CheckPermissionRequest request = CheckPermissionRequest.newBuilder()
+                .setConsistency(Consistency.newBuilder().setMinimizeLatency(true).build())
+                .setResource(ObjectReference.newBuilder().setObjectType(resourceType).setObjectId(resourceId.toString()).build())
+                .setSubject(SubjectReference.newBuilder().setObject(ObjectReference.newBuilder().setObjectType(subjectType).setObjectId(subjectId.toString()).build()).build())
                 .setPermission(permission)
                 .build();
 
-        final PermissionService.CheckPermissionResponse response = permissionsService.checkPermission(request);
-        return response.getPermissionship() == PermissionService.CheckPermissionResponse.Permissionship.PERMISSIONSHIP_HAS_PERMISSION;
+        final CheckPermissionResponse response = permissionsService.checkPermission(request);
+        return response.getPermissionship() == CheckPermissionResponse.Permissionship.PERMISSIONSHIP_HAS_PERMISSION;
     }
 
     public boolean checkPermission(Authentication authentication, String resourceType, Object resourceId, String permission) {
@@ -81,14 +92,14 @@ public class SpiceDBClient implements ZanzibarClient {
 
     @Override
     public Set<String> getAllowedResources(String resourceType, String permission, String subjectType, Object subjectId) {
-        final PermissionService.LookupResourcesRequest lookupResourcesRequest = PermissionService.LookupResourcesRequest.newBuilder()
-                .setConsistency(PermissionService.Consistency.newBuilder().setMinimizeLatency(true).build())
+        final LookupResourcesRequest lookupResourcesRequest = LookupResourcesRequest.newBuilder()
+                .setConsistency(Consistency.newBuilder().setMinimizeLatency(true).build())
                 .setResourceObjectType(resourceType)
-                .setSubject(Core.SubjectReference.newBuilder().setObject(Core.ObjectReference.newBuilder().setObjectType(subjectType).setObjectId(subjectId.toString()).build()).build())
+                .setSubject(SubjectReference.newBuilder().setObject(ObjectReference.newBuilder().setObjectType(subjectType).setObjectId(subjectId.toString()).build()).build())
                 .setPermission(permission)
                 .build();
         final Set<String> resources = new HashSet<>();
-        final Iterator<PermissionService.LookupResourcesResponse> responseIterator = permissionsService.lookupResources(lookupResourcesRequest);
+        final Iterator<LookupResourcesResponse> responseIterator = permissionsService.lookupResources(lookupResourcesRequest);
         while (responseIterator.hasNext()) {
             resources.add(responseIterator.next().getResourceObjectId());
         }

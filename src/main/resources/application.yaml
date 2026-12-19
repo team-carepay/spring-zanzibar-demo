@@ -3,21 +3,29 @@ server:
 
 spring:
   datasource:
-    url: jdbc:mysql:aws://${spring.datasource.host}/spicedb
-    username: app-spicedb
+    # replaced by the postgres service's connection details when Spring Boot starts compose.yml (bootRun, itest)
+    url: jdbc:postgresql://localhost:5432/app
+    username: app
     password: s3cr3t
-    host: localhost
-    driver-class-name: software.aws.rds.jdbc.mysql.Driver
     hikari:
       auto-commit: false
+  docker:
+    compose:
+      # never stop the stack: SpiceDB loads its bootstrap schema only into an empty datastore, so a stopped and restarted
+      # spicedb exits; reset with docker compose down -v
+      lifecycle-management: start_only
   jackson:
     default-property-inclusion: non_empty
   jpa:
     hibernate:
       ddl-auto: validate
+      naming:
+        # override default naming strategy to use component path for embedded composite columns
+        implicit-strategy: org.hibernate.boot.model.naming.ImplicitNamingStrategyComponentPathImpl
     properties:
       hibernate:
         show_sql: true
+        auto_quote_keyword: true # the "user" column is a reserved word in PostgreSQL
         jdbc:
           time_zone: UTC
           batch_size: 15
@@ -53,6 +61,8 @@ spring:
     graphiql:
       enabled: true
     schema:
+      # classpath*: the graphql-java jar also has a graphql/ directory, so plain classpath: depends on the classpath order
+      locations: classpath*:graphql/**/
       inspection:
         enabled: true
       introspection:
@@ -65,6 +75,22 @@ spicedb:
   host: localhost:50051
   use-ssl: false
   token: foobar
+
+# Key hierarchy for record level encryption: root key (KMS) -> master key (versioned) -> per row data key.
+# The values below are DEVELOPMENT ONLY secrets, read unprotected. On AWS (EKS, ECS, Lambda, ...) AWS KMS is detected
+# automatically and every value here must be a KMS ciphertext blob (base64), supplied through the environment / a secret store.
+# encryption.provider (auto | aws-kms | local) overrides the detection, e.g. aws-kms on a plain EC2 instance.
+# Rotating a master key: add master-keys.<n+1> (the highest version is used for new data), restart so the maintenance job
+# re-wraps, then drop the old version. Optional: current-master-key-version pins the version used for writing, e.g. to ship a
+# new key to all instances first and switch later.
+encryption:
+  # placeholders (valid base64, 32 bytes) for local development only: override both outside of it
+  master-keys:
+    0: PLACEHOLDER/MASTER/KEY/DO/NOT/USE/IN/PROD/A=
+  blind-index-key: PLACEHOLDER/BLIND/INDEX/DO/NOT/USE/IN/PRD/A=
+  maintenance:
+    enabled: true      # idempotent migration/rotation of stored keys and hashes before the app serves traffic
+    batch-size: 500
 
 logging:
   level:

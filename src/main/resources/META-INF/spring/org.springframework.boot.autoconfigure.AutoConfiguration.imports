@@ -1,0 +1,2 @@
+com.carepay.demo.security.keys.AwsKmsSecretUnwrapperAutoConfiguration
+com.carepay.demo.security.keys.PlainSecretUnwrapperAutoConfiguration

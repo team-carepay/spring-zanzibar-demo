@@ -3,6 +3,8 @@ type Query {
     authorbooks(first: Int, after: String): BookConnection
     authors: [Author]!
     libraries: [Library]!
+    "Decrypts the (encrypted) alias of one book; null when it has none"
+    bookAlias(bookId: ID!): String
 }
 
 type Mutation  {
@@ -60,12 +62,15 @@ input CreateBookRequest {
     title: String!
     description: String
     authorId: ID!
+    alias: String
 }
 
 input UpdateBookRequest {
     id: ID!
     title: String!
     description: String
+    "Omit to leave unchanged"
+    alias: String
 }
 
 input CreateLibraryRequest {

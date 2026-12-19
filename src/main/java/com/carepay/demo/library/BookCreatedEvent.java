@@ -13,6 +13,6 @@ public record BookCreatedEvent(BookEntity book) {
     }
 
     public Long getLibraryId() {
-        return book.getLibrary().getId();
+        return book.getLibrary() != null ? book.getLibrary().getId() : null;
     }
 }

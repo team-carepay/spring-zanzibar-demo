@@ -1,0 +1,31 @@
+# SpiceDB schema, loaded by the spicedb service of compose.yml as a bootstrap file. It holds no relationships: the app
+# writes those. Keep in step with the schema in spicedb-backup.yaml. A running stack sees a change only after
+# `docker compose up -d --force-recreate spicedb`.
+schema: |-
+  definition user {}
+  
+  definition library {
+    relation member: user
+    relation admin: user
+    relation parent: library
+  
+    permission view = member + admin + parent->view
+    permission manage = admin + parent->manage
+  }
+  
+  definition author {
+    relation user: user | library#admin
+  
+    permission manage = user
+    permission view = user
+  }
+  
+  definition book {
+    relation library: library
+    relation author: author
+  
+    permission view = author->manage + library->view
+    permission update = author->manage + library->manage
+    permission delete = update
+    permission borrow = library->member - library->manage
+  }

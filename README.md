@@ -19,3 +19,16 @@ for your Spring Boot applications.
 * Docker compose
 * SpiceDB
 * Kafka
+
+## Getting started
+
+Run `docker compose up -d` to start the supporting containers.
+
+Then, run `./gradlew bootRun` to run the main Spring application. 
+
+## Authorization approach
+
+Access to data is authorized in the controllers (`@PreAuthorize` / `hasPermission`), where identifiers
+supplied by the frontend are validated against SpiceDB. Once access to the data has been established,
+no further checks are performed while resolving the GraphQL path: the batch mappings in `Loader`
+(e.g. `Author.books`, `Book.author`) deliberately carry no `@PreAuthorize`.

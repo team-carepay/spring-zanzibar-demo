@@ -3,6 +3,8 @@ package com.carepay.demo.library;
 import java.util.List;
 import java.util.Optional;
 
+import com.carepay.demo.common.persistence.ModifiableEntity;
+import com.carepay.demo.common.persistence.ModifiableEntityMapperConfig;
 import com.carepay.demo.exception.NotFoundException;
 import com.carepay.demo.security.SpiceDBClient;
 import jakarta.persistence.Column;
@@ -14,7 +16,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
+import lombok.experimental.SuperBuilder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
@@ -50,19 +52,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 @Getter
 @Setter
-@Builder
+@SuperBuilder
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Entity
-public class LibraryEntity extends AbstractAggregateRoot<LibraryEntity> {
+public class LibraryEntity extends ModifiableEntity {
     public static final String NAMESPACE = "library";
     public static final String RELATION_ADMIN = "admin";
     public static final String RELATION_PARENT = "parent";
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Setter(value = AccessLevel.PRIVATE)
-    private Long id;
 
     @Column(unique = true)
     private String name;
@@ -73,8 +70,9 @@ public class LibraryEntity extends AbstractAggregateRoot<LibraryEntity> {
     private LibraryEntity parent;
 
     //region methods
-    @PrePersist
-    void onLibraryCreated() {
+    @Override
+    protected void onCreate() {
+        super.onCreate();
         registerEvent(new LibraryCreatedEvent(this));
     }
     //endregion
@@ -101,8 +99,10 @@ class LibraryController {
     //region GraphQL
     @QueryMapping
     @PreAuthorize("hasAnyAuthority('admin','author','member')")
-    public List<LibraryEntity> libraries() {
-        return libraryRepository.findAll(Sort.by("name"));
+    public List<Library> libraries() {
+        return libraryRepository.findAll(Sort.by(Sort.Order.asc("name").ignoreCase())).stream()
+                .map(libraryMapper::toResponse)
+                .toList();
     }
 
     @MutationMapping
@@ -134,14 +134,17 @@ class LibraryController {
     //region REST
     @GetMapping
     @PreAuthorize("hasAnyAuthority('member','author','admin')")
-    public Page<LibraryEntity> listLibraries(Pageable pageable) {
-        return libraryRepository.findAll(pageable);
+    public Page<Library> listLibraries(Pageable pageable) {
+        return libraryRepository.findAll(pageable)
+                .map(libraryMapper::toResponse);
     }
 
     @GetMapping(path = "{libraryId}")
     @PreAuthorize("hasPermission(#libraryId, 'library', 'view')")
-    public LibraryEntity getLibrary(@PathVariable("libraryId") long libraryId) {
-        return libraryRepository.findById(libraryId).orElseThrow(NotFoundException::new);
+    public Library getLibrary(@PathVariable("libraryId") long libraryId) {
+        return libraryRepository.findById(libraryId)
+                .map(libraryMapper::toResponse)
+                .orElseThrow(NotFoundException::new);
     }
 
     @PostMapping
@@ -189,7 +192,7 @@ record UpdateLibraryRequest(Long id, String name, String user) { }
 record Library(Long id, String name, String user) { }
 
 
-@Mapper(componentModel = MappingConstants.ComponentModel.SPRING, unmappedTargetPolicy = ReportingPolicy.ERROR)
+@Mapper(componentModel = MappingConstants.ComponentModel.SPRING, config = ModifiableEntityMapperConfig.class, unmappedTargetPolicy = ReportingPolicy.ERROR)
 abstract class LibraryMapper {
 
     @Autowired
@@ -205,6 +208,9 @@ abstract class LibraryMapper {
     abstract Library toResponse(LibraryEntity library);
 
     LibraryEntity lookupLibrary(final Long id) {
+        if (id == null) {
+            return null; // no parent: a root library
+        }
         return libraryRepository.findById(id).orElseThrow();
     }
 }

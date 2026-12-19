@@ -6,6 +6,11 @@ Content-Type: application/json
 Accept: application/json
 Authorization: Bearer {{$auth.token("admin")}}
 
+### REST: Decrypt a book's alias
+GET http://localhost:5000/books/1/alias
+Accept: application/json
+Authorization: Bearer {{$auth.token("admin")}}
+
 ### REST: Get single author
 GET http://localhost:5000/authors/1
 Content-Type: application/json
@@ -41,9 +46,9 @@ query {
   }
 }
 
-### List all books
+### List authors books
 GRAPHQL http://localhost:5000/graphql
-Authorization: Bearer {{$auth.token("admin")}}
+Authorization: Bearer {{$auth.token("tolkien")}}
 
 query {
     authorbooks(first:4) {
@@ -96,7 +101,7 @@ query {
 
 ### change book title
 GRAPHQL http://localhost:5000/graphql
-Authorization: Bearer {{$auth.token("admin")}}
+Authorization: Bearer {{$auth.token("tolkien")}}
 
 mutation {
     updateBook(updateBookRequest: {id: 1, description: "new desc", title: "new title"}) {

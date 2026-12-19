@@ -1,9 +1,10 @@
 plugins {
 	id 'java'
-	id 'org.springframework.boot' version '3.2.4'
-	id 'io.spring.dependency-management' version '1.1.4'
-	id 'io.freefair.lombok' version '8.6'
-
+	id 'jacoco'
+	alias(libs.plugins.spring.boot)
+	alias(libs.plugins.errorprone)
+	alias(libs.plugins.itest)
+	alias(libs.plugins.mockito) // Mockito as a java agent for every Test task
 }
 
 group = 'com.carepay'
@@ -18,30 +19,102 @@ repositories {
 }
 
 dependencies {
-	annotationProcessor 'org.mapstruct:mapstruct-processor:1.5.5.Final'
+	// Platform: every version comes from gradle/libs.versions.toml or the Spring Boot BOM
+	implementation platform(libs.spring.boot.bom)
+	implementation platform(libs.aws.sdk.bom)
+	annotationProcessor platform(libs.spring.boot.bom)
 
-	implementation 'org.mapstruct:mapstruct:1.5.5.Final'
-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	// Web and API
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-graphql'
-	implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
+
+	// Security (Keycloak as OAuth2 resource server)
 	implementation 'org.springframework.boot:spring-boot-starter-security'
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-	implementation 'org.springframework.modulith:spring-modulith-events-core:1.1.3'
-	implementation "com.authzed.api:authzed:0.5.0"
-	implementation 'io.grpc:grpc-protobuf:1.55.1'
-	implementation 'io.grpc:grpc-stub:1.55.1'
-	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-hibernate6:2.17.0'
+	implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
 
-	runtimeOnly 'org.springframework.modulith:spring-modulith-events-kafka:1.1.3'
-	runtimeOnly 'org.springframework.modulith:spring-modulith-starter-jpa:1.1.3'
-	runtimeOnly 'software.aws.rds:aws-mysql-jdbc:1.1.13'
+	// SpiceDB client: the official client and the gRPC stub, protobuf and transport it needs
+	implementation libs.authzed
+	implementation libs.grpc.stub
+	implementation libs.grpc.protobuf
+	runtimeOnly libs.grpc.netty.shaded
 
+	// Persistence
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'tools.jackson.datatype:jackson-datatype-hibernate7' // entities are serialized in events
+	implementation 'software.amazon.awssdk:kms' // AwsKmsSecretUnwrapper; only active with encryption.provider=aws-kms
+	runtimeOnly 'org.postgresql:postgresql'
+
+	// Spring Modulith event publication registry (externalized to Kafka) and scheduling locks
+	implementation 'org.springframework.boot:spring-boot-starter-kafka'
+	implementation libs.spring.modulith.starter.core
+	implementation libs.spring.modulith.events.core // @EnablePersistentDomainEvents
+	implementation libs.spring.modulith.starter.jpa
+	runtimeOnly libs.spring.modulith.events.kafka
+	implementation libs.shedlock.provider.jdbc.template
+	implementation libs.shedlock.spring
+
+	// Mapping and boilerplate
+	implementation libs.mapstruct
+	compileOnly libs.lombok
+	annotationProcessor libs.mapstruct.processor
+	annotationProcessor libs.lombok
+	annotationProcessor libs.lombok.mapstruct.binding // MapStruct sees Lombok's getters and builders
+
+	developmentOnly platform(libs.spring.boot.bom) // developmentOnly does not extend implementation, so it needs the BOM itself
+	developmentOnly 'org.springframework.boot:spring-boot-docker-compose'
+	compileOnly 'org.springframework.boot:spring-boot-docker-compose' // the ConnectionDetailsFactory classes in META-INF/spring.factories
+
+	// Test
+	testCompileOnly libs.lombok
+	testAnnotationProcessor libs.lombok
+	testImplementation platform(libs.junit.bom)
+	testImplementation 'org.junit.jupiter:junit-jupiter'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation 'org.springframework.security:spring-security-test'
-	testImplementation 'org.springframework.graphql:spring-graphql-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-webflux'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-graphql-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webflux' // WebTestClient behind HttpGraphQlTester
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	testImplementation libs.mockito
+
+	errorprone libs.errorprone.core
+	errorprone libs.errorprone.support.contrib
+	errorprone libs.errorprone.support.refaster.runner
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.errorprone.disableWarningsInGeneratedCode = true
 }
 
 tasks.withType(Test).configureEach {
 	useJUnitPlatform()
+}
+
+// itest plugin provides the itest source set and the integrationTest task.
+// The integration tests reuse the test dependencies and the test classes; declared through
+// configurations, so that IntelliJ imports the same classpath as Gradle uses.
+configurations {
+	itestImplementation.extendsFrom testImplementation
+	itestRuntimeOnly.extendsFrom testRuntimeOnly
+	itestCompileOnly.extendsFrom testCompileOnly
+	itestAnnotationProcessor.extendsFrom testAnnotationProcessor
+}
+
+dependencies {
+	itestImplementation sourceSets.test.output
+}
+
+// Coverage of unit (test) and integration (integrationTest) tests combined: ./gradlew test integrationTest jacocoTestReport
+jacocoTestReport {
+	mustRunAfter tasks.named('test'), tasks.named('integrationTest')
+	executionData.from(fileTree(layout.buildDirectory).include('jacoco/*.exec'))
+	reports {
+		xml.required = true
+		html.required = true
+	}
+	// MapStruct output is generated code
+	classDirectories.setFrom(files(classDirectories.files.collect {
+		fileTree(it) { exclude '**/*MapperImpl*' }
+	}))
 }

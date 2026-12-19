@@ -5,9 +5,9 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.carepay.demo.security.ZanzibarPermissionEvaluator;
-import com.fasterxml.jackson.datatype.hibernate6.Hibernate6Module;
+import tools.jackson.datatype.hibernate7.Hibernate7Module;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.graphql.GraphQlSourceBuilderCustomizer;
+import org.springframework.boot.graphql.autoconfigure.GraphQlSourceBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -35,7 +35,7 @@ public class SecurityConfiguration {
                 .csrf(CsrfConfigurer::disable)
                 .sessionManagement(sessionManagementConfigurer -> sessionManagementConfigurer.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.GET, "*.html", "*.css", "*.js").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/*.html", "/*.css", "/*.js").permitAll()
                         .requestMatchers("/graphiql").permitAll()
                         .anyRequest().authenticated()
                 )
@@ -66,8 +66,8 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    public Hibernate6Module hibernate6Module() {
-        return new Hibernate6Module();
+    public Hibernate7Module hibernate7Module() {
+        return new Hibernate7Module();
     }
     //endregion
 }
